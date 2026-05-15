@@ -41,10 +41,35 @@ taxes_to_rename = [
 
 def rename_xmlids(env):
     for company in env["res.company"].search([]):
-        taxes_to_rename_by_company = [
-            (a % company.id, b % company.id) for (a, b) in taxes_to_rename
-        ]
-        openupgrade.rename_xmlids(env.cr, taxes_to_rename_by_company)
+        IrModelData = env["ir.model.data"]
+        to_rename = []
+        for a, b in taxes_to_rename:
+            old = a % company.id
+            new = b % company.id
+            old_module, old_name = old.split(".", 1)
+            new_module, new_name = new.split(".", 1)
+            source_exists = (
+                IrModelData.search_count(
+                    [("module", "=", old_module), ("name", "=", old_name)]
+                )
+                > 0
+            )
+            target_exists = (
+                IrModelData.search_count(
+                    [("module", "=", new_module), ("name", "=", new_name)]
+                )
+                > 0
+            )
+            if source_exists and target_exists:
+                # Target already created (partial previous run): just remove source
+                IrModelData.search(
+                    [("module", "=", old_module), ("name", "=", old_name)]
+                ).unlink()
+            elif source_exists:
+                to_rename.append((old, new))
+            # else: neither or only target exists → nothing to do
+        if to_rename:
+            openupgrade.rename_xmlids(env.cr, to_rename)
 
 
 def migrate_tax_groups(env):
